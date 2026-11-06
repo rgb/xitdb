@@ -1475,6 +1475,8 @@ pub fn Database(comptime db_kind: DatabaseKind, comptime HashInt: type) type {
                         var writer = self.core.writer();
                         try reader.seekTo(slot_ptr.slot.value);
                         const map_count = try takeInt(&reader.interface, u64, .big);
+                        // the key was found in a map whose count says it is empty
+                        if (map_count == 0) return error.InvalidCount;
                         try writer.seekTo(slot_ptr.slot.value);
                         try writer.interface.writeInt(u64, map_count - 1, .big);
                     }
@@ -1601,6 +1603,8 @@ pub fn Database(comptime db_kind: DatabaseKind, comptime HashInt: type) type {
 
                     const result = try self.sortedRemove(header.root_ptr, key, frozen_at, 0);
                     if (!result.found) return error.KeyNotFound;
+                    // the key was found in a map that the header says is empty
+                    if (header.size == 0) return error.InvalidBTreeNode;
 
                     var writer = self.core.writer();
                     try writer.seekTo(header_ptr);
@@ -3033,6 +3037,7 @@ pub fn Database(comptime db_kind: DatabaseKind, comptime HashInt: type) type {
 
                     var branch = node;
                     branch.children[i] = .{ .value = child.node_ptr, .tag = .index };
+                    if (branch.counts[i] == 0) return error.InvalidBTreeNode;
                     branch.counts[i] -= 1;
                     const ptr = try self.sortedWriteNode(branch, node_ptr, frozen_at);
                     return .{ .node_ptr = ptr, .found = true };
